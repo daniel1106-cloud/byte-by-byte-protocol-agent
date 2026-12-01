@@ -356,6 +356,24 @@ class MainTest(unittest.TestCase):
                          {("E2-B-r3", "E2", "B", "3", "B-r3-v1", "auto", "delay_loss", "100", "2.5",
                            "netem on eth0")})
 
+    def test_tiny_loss_pct_preserved_in_csv(self):
+        code, out = self.run_main("cases.json", "tiny.json", "--loss-pct", "0.0000001")
+        self.assertEqual(code, 0)
+        record = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(record["conditions"]["loss_pct"], 1e-07)
+        with out.with_suffix(".csv").open(encoding="utf-8", newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertTrue(rows)
+        self.assertEqual({row["loss_pct"] for row in rows}, {"0.0000001"})
+        self.assertEqual(float(rows[0]["loss_pct"]), record["conditions"]["loss_pct"])
+
+    def test_csv_number_never_drops_digits(self):
+        for value, text in ((0.0, "0"), (2.5, "2.5"), (100.0, "100"), (0.00001, "0.00001"),
+                            (1e-07, "0.0000001"), (1.5e-10, "0.00000000015"), (600000.0, "600000"),
+                            (0.1, "0.1"), (33.333333333333336, "33.333333333333336")):
+            self.assertEqual(n07.csv_number(value), text)
+            self.assertEqual(float(text), value)
+
     def test_invalid_condition_values_rejected(self):
         for extra in (["--experiment", "E4"], ["--condition", "C"], ["--client-origin", "robot"],
                       ["--test-type", "udp"], ["--repeat", "0"], ["--net-delay-ms", "-1"],

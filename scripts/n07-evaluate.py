@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 from datetime import datetime, timezone
+from decimal import Decimal
 
 VERDICTS = ("pass", "fail", "error")
 MAX_RESPONSE = 4096
@@ -264,8 +265,12 @@ def git_state():
 
 
 def csv_number(value):
-    """0.0 -> "0", 2.5 -> "2.5", 0.00001 -> "0.00001" (no exponent), as in the N03 examples."""
-    return format(value, "f").rstrip("0").rstrip(".")
+    """0.0 -> "0", 2.5 -> "2.5", 1e-07 -> "0.0000001" (no exponent), as in the N03 examples.
+
+    Goes through repr() so every digit of the float survives; format(value, "f")
+    alone rounds to six decimals and turned 1e-07 into "0"."""
+    text = format(Decimal(repr(value)), "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
 
 
 def write_csv(path, results, conditions, code_commit):
