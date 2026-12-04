@@ -219,10 +219,34 @@ $("eval-button").addEventListener("click", async () => {
 });
 
 // ---------------------------------------------------------------- 3. 복원 명세 (N12)
-const n12 = { analyses: [], selected: null, latest: {} };
+const n12 = { analyses: [], selected: null, latest: {}, activity: new Map() };
 
 function selectedAnalysis() {
   return n12.analyses.find((a) => a.id === n12.selected) ?? null;
+}
+
+function n12Activity(id) {
+  if (!n12.activity.has(id)) {
+    n12.activity.set(id, { sending: false, result: null, error: "", evaluating: false, progress: "" });
+  }
+  return n12.activity.get(id);
+}
+
+function renderN12Activity(analysis) {
+  if (analysis.id !== n12.selected) return;
+  const activity = n12Activity(analysis.id);
+  $("n12-send").disabled = !analysis.runnable || activity.sending;
+  $("n12-eval").disabled = !analysis.runnable || activity.evaluating;
+  const hint = $("n12-error");
+  hint.hidden = !activity.error;
+  hint.className = "hint bad";
+  hint.textContent = activity.error;
+  $("n12-eval-progress").textContent = activity.progress;
+  if (activity.result) showN12Result(activity.result);
+  else $("n12-result").hidden = true;
+  const latest = n12.latest[analysis.id];
+  if (latest) showN12Evaluation(latest);
+  else $("n12-eval-result").hidden = true;
 }
 
 function renderN12List() {
@@ -244,7 +268,6 @@ function renderN12Detail() {
   const analysis = selectedAnalysis();
   $("n12-detail").hidden = !analysis;
   if (!analysis) return;
-  $("n12-result").hidden = true;
 
   const meta = $("n12-meta");
   meta.replaceChildren();
@@ -265,7 +288,10 @@ function renderN12Detail() {
   const body = $("n12-fields").querySelector("tbody");
   body.replaceChildren();
   for (const direction of ["request", "response"]) {
-    for (const field of analysis.spec?.[direction]?.fields ?? []) {
+    const fields = analysis.spec?.[direction]?.fields;
+    if (!Array.isArray(fields)) continue;
+    for (const field of fields) {
+      if (!field || typeof field !== "object") continue;
       body.append(el("tr", {},
         el("td", { text: direction === "request" ? "요청" : "응답" }),
         el("td", { text: field.name }),
@@ -281,9 +307,6 @@ function renderN12Detail() {
   $("n12-observations").replaceChildren(...analysis.observations.map((o) => el("li", {},
     document.createTextNode(`${o.claim} `), el("span", { class: "muted", text: `[${o.evidence_id}] ` }), el("code", { text: o.quote }))));
 
-  const runnable = analysis.runnable;
-  $("n12-send").disabled = !runnable;
-  $("n12-eval").disabled = !runnable;
   if (analysis.shape) {
     const input = analysis.shape.input;
     $("n12-label").textContent = `입력 필드 "${input.name}" (정수 배열, 각 0~${input.max_value}, ${input.bytes}바이트 ${input.endian})`;
@@ -292,9 +315,7 @@ function renderN12Detail() {
     $("n12-label").textContent = "입력 숫자";
     $("n12-limit").textContent = "이 분석은 실행할 수 없습니다.";
   }
-  const latest = n12.latest[analysis.id];
-  if (latest) showN12Evaluation(latest);
-  else $("n12-eval-result").hidden = true;
+  renderN12Activity(analysis);
 }
 
 function renderTypedBytes(container, fields, rawHex) {
@@ -343,23 +364,29 @@ function showN12Result(result) {
 $("n12-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const analysis = selectedAnalysis();
-  const hint = $("n12-error");
-  const show = (text) => { hint.hidden = false; hint.className = "hint bad"; hint.textContent = text; };
-  if (!analysis?.shape) return;
+  if (!analysis?.runnable || !analysis.shape) return;
+  const activity = n12Activity(analysis.id);
+  if (activity.sending) return;
   const parts = $("n12-numbers").value.trim().split(/[\s,]+/).filter(Boolean);
-  if (parts.length === 0 || parts.some((p) => !/^\d+$/.test(p))) { show("0 이상의 정수를 공백이나 쉼표로 구분해 1개 이상 입력하세요."); return; }
+  if (parts.length === 0 || parts.some((p) => !/^\d+$/.test(p))) {
+    activity.error = "0 이상의 정수를 공백이나 쉼표로 구분해 1개 이상 입력하세요.";
+    renderN12Activity(analysis);
+    return;
+  }
   const numbers = parts.map(Number);
-  hint.hidden = true;
-  const button = $("n12-send");
-  button.disabled = true;
+  activity.error = "";
+  activity.result = null;
+  activity.sending = true;
+  renderN12Activity(analysis);
   try {
     const { status, body } = await post("/api/n12/send", { analysis_id: analysis.id, numbers });
-    if (status === 200) showN12Result(body.result);
-    else { show(`${body.message ?? "요청 실패"} (HTTP ${status})`); $("n12-result").hidden = true; }
+    if (status === 200) activity.result = body.result;
+    else activity.error = `${body.message ?? "요청 실패"} (HTTP ${status})`;
   } catch (error) {
-    show(`백엔드에 연결하지 못했습니다: ${error.message}`);
+    activity.error = `백엔드에 연결하지 못했습니다: ${error.message}`;
   } finally {
-    button.disabled = !analysis.runnable;
+    activity.sending = false;
+    renderN12Activity(analysis);
     refreshStatus();
   }
 });
@@ -409,18 +436,23 @@ function showN12Evaluation(evaluation) {
 
 $("n12-eval").addEventListener("click", async () => {
   const analysis = selectedAnalysis();
-  if (!analysis) return;
-  const button = $("n12-eval");
-  button.disabled = true;
-  $("n12-eval-progress").textContent = "평가 중…";
+  if (!analysis?.runnable) return;
+  const activity = n12Activity(analysis.id);
+  if (activity.evaluating) return;
+  activity.evaluating = true;
+  activity.progress = "평가 중…";
+  renderN12Activity(analysis);
   try {
     const { status, body } = await post("/api/n12/evaluate", { analysis_id: analysis.id });
-    if (status === 200) { n12.latest[analysis.id] = body.evaluation; showN12Evaluation(body.evaluation); $("n12-eval-progress").textContent = ""; }
-    else $("n12-eval-progress").textContent = `${body.message ?? "평가 요청 실패"} (HTTP ${status})`;
+    if (status === 200) {
+      n12.latest[analysis.id] = body.evaluation;
+      activity.progress = "";
+    } else activity.progress = `${body.message ?? "평가 요청 실패"} (HTTP ${status})`;
   } catch (error) {
-    $("n12-eval-progress").textContent = `백엔드에 연결하지 못했습니다: ${error.message}`;
+    activity.progress = `백엔드에 연결하지 못했습니다: ${error.message}`;
   } finally {
-    button.disabled = !analysis.runnable;
+    activity.evaluating = false;
+    renderN12Activity(analysis);
     refreshStatus();
   }
 });
