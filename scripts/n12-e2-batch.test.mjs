@@ -114,6 +114,26 @@ test('dry-run: N07 없이 판정·케이스·명세 공백 CSV(23열)와 요약�
 });
 
 const BINARY = join(ROOT, 'runs/n06/practice-server');
+test('vectors 요약은 케이스별 식별값과 실패 세부 정보를 생략한다', () => {
+  const d = tmp();
+  const vectors = write(d, 'vectors.json', {
+    cases: [{ id: 'private-test-id', request_hex: '43430101', expected_hex: 'abcdef', description: 'private-test-description' }],
+  });
+  const out = join(d, 'out');
+  const summary = runBatch({
+    analyses: [write(d, 'a1.json', withMeta(pilotA, 'A', 1))],
+    mode: 'vectors', vectors, outDir: out, dryRun: true, planned: 1,
+  });
+  assert.equal(summary.source.cases, 1);
+  assert.match(summary.source.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(summary.analyses[0].spec_gap, 1);
+  for (const name of ['summary.json', 'summary.md']) {
+    assert.doesNotMatch(readFileSync(join(out, name), 'utf8'), /private-test|abcdef|Constant mismatch/);
+  }
+  const gapCsv = readdirSync(out).find((f) => f.endsWith('.spec-gap.csv'));
+  assert.match(readFileSync(join(out, gapCsv), 'utf8'), /private-test-id/);
+});
+
 const skip = process.platform !== 'linux' || !existsSync(BINARY) || spawnSync('python3', ['--version']).status !== 0 ? 'Linux + runs/n06/practice-server + python3 필요' : false;
 
 test('실제 연습 서버: A·B 클라이언트가 공개 세션 5/5, 응답 5/5 해석', { skip }, () => {

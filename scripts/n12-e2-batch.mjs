@@ -241,7 +241,9 @@ export function runBatch(options) {
     const built = buildCases(info.spec, source.sources, { halfClose, testType });
     row.spec_gap = built.gaps.length;
     row.reencode_differs = built.reencode_differs;
-    row.gaps = built.gaps.map((g) => ({ case_id: g.case_id, reason: g.reason }));
+    if (mode === 'replay') {
+      row.gaps = built.gaps.map((g) => ({ case_id: g.case_id, reason: g.reason }));
+    }
     row.run_id = `e2-${testType}-${info.condition}${info.repeat}-${info.analysis_run_id.slice(0, 8)}`;
     if (built.gaps.length === source.sources.length) row.status = 'client_all_gap';
 
