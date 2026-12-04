@@ -248,6 +248,9 @@ test("POST /api/n12/evaluate: 브리지와 같은 15개 케이스 파일을 만�
   const args = evaluation.result.received_args;
   assert.equal(args[args.indexOf("--cases") + 1], evaluation.n12.cases_file);
   assert.match(args[args.indexOf("--target") + 1], /^127\.0\.0\.1:\d+$/);
+  assert.equal(args[args.indexOf("--condition") + 1], "B");
+  assert.equal(args[args.indexOf("--client-origin") + 1], "auto");
+  assert.equal(args[args.indexOf("--client-version") + 1], entryB.analysis_run_id);
   const cases = JSON.parse(readFileSync(join(root, evaluation.n12.cases_file), "utf8"));
   assert.equal(cases.name, "n12-public-recovered-client");
   // 가짜 평가기의 응답("00","01")은 복원 명세로 해석되지 않는다.
@@ -311,6 +314,8 @@ test("실제 서버: A·B 복원 명세를 공개 오라클 15케이스로 N07 �
     assert.equal(evaluation.status, "all_pass", evaluation.error_message ?? evaluation.stderr_tail);
     assert.deepEqual([evaluation.result.summary.total, evaluation.result.summary.pass], [15, 15]);
     assert.equal(evaluation.result.experiment_score, false);
+    assert.equal(evaluation.result.conditions.client_origin, "auto");
+    assert.equal(evaluation.result.conditions.client_version, entry.analysis_run_id);
     assert.equal(evaluation.n12.all_decoded, true);
   }
 });

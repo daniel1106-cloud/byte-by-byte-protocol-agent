@@ -45,10 +45,11 @@ export async function runEvaluation({
   outDir = "runs/n08",
   command = DEFAULT_EVALUATOR,
   timeoutMs = 120_000,
+  conditionArgs = [],
 }) {
   const tag = newRunTag();
   const outFile = `${outDir}/eval-web-${tag}.json`;
-  const args = [...command.slice(1), "--cases", casesFile, "--target", `${host}:${port}`, "--out", outFile];
+  const args = [...command.slice(1), "--cases", casesFile, "--target", `${host}:${port}`, "--out", outFile, ...conditionArgs];
   const started = Date.now();
 
   const base = {

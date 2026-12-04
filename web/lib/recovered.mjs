@@ -319,7 +319,10 @@ export async function evaluateRecovered({ root, entry, host, port, command, time
       result: null, exit_code: null, signal: null, stderr_tail: "", duration_ms: 0, target: `${host}:${port}`, n12,
     };
   }
-  const evaluation = await runEvaluation({ root, host, port, casesFile: n12.cases_file, outDir: N12_OUT_DIR, command, timeoutMs });
+  const condition = ["A", "B"].includes(entry.condition) ? entry.condition : "practice";
+  const conditionArgs = ["--condition", condition, "--client-origin", "auto", "--client-version", entry.analysis_run_id || entry.id];
+  if (Number.isInteger(entry.repeat) && entry.repeat > 0) conditionArgs.push("--repeat", String(entry.repeat));
+  const evaluation = await runEvaluation({ root, host, port, casesFile: n12.cases_file, outDir: N12_OUT_DIR, command, timeoutMs, conditionArgs });
   const rows = evaluation.result?.results ?? [];
   n12.decoded_responses = rows.map((row) => {
     try {

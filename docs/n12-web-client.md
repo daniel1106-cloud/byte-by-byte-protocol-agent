@@ -53,7 +53,7 @@ LLM이 복원한 명세(`wire-spec-v1`, #11)로 실제 서버와 통신하고, �
 $env:N12_ANALYSES="runs/gemini/태그/A-analysis.json,runs/gemini/태그/B-analysis.json"; docker compose -f compose.n08.yaml up -d --wait
 ```
 
-`compose.n08.yaml`은 이 변수를 넘기지 않으므로, 컨테이너에서 바꾸려면 `docker compose ... run`의 `-e N12_ANALYSES=...`를 쓴다. 본 실험 결과를 화면에 띄워도 **평가 버튼은 공개 연습 오라클만 쓴다.** 본 실험 채점(N11, 비공개)은 이 화면이 하지 않는다.
+Compose가 호스트의 `N12_ANALYSES`를 컨테이너에 전달한다. 값을 비워두면 기본 공개 연습 분석 두 개를 사용한다. 본 실험 결과를 화면에 띄워도 **평가 버튼은 공개 연습 오라클만 쓴다.** N07 결과에는 `experiment=practice`, `client_origin=auto`와 분석 ID를 기록한다.
 
 ## 실행
 
